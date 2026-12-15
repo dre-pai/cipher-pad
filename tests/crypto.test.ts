@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest'
+import {
+  decryptText,
+  encryptText,
+  generateKeyPair,
+  importPublicKey,
+  isPrivateKeyLocked
+} from '../src/shared/crypto'
+
+describe('crypto layer', () => {
+  it('generates a key pair and reports fingerprint metadata', async () => {
+    const pair = await generateKeyPair({
+      name: 'Test User',
+      email: 'test@example.com',
+      passphrase: 'correct-horse-battery'
+    })
+
+    expect(pair.publicKeyArmored).toContain('BEGIN PGP PUBLIC KEY BLOCK')
+    expect(pair.privateKeyArmored).toContain('BEGIN PGP PRIVATE KEY BLOCK')
+    expect(pair.fingerprint).toMatch(/^[0-9A-F]+$/)
+    expect(pair.userId).toBe('Test User <test@example.com>')
+    expect(await isPrivateKeyLocked(pair.privateKeyArmored)).toBe(true)
+  })
+
+  it('generates an unlocked private key when passphrase is omitted', async () => {
+    const pair = await generateKeyPair({
+      name: 'Open User',
+      email: 'open@example.com'
+    })
+
+    expect(await isPrivateKeyLocked(pair.privateKeyArmored)).toBe(false)
+  })
+
+  it('imports an armored public key', async () => {
+    const pair = await generateKeyPair({
+      name: 'Import Me',
+      email: 'import@example.com',
+      passphrase: 'secret'
+    })
+
+    const imported = await importPublicKey(pair.publicKeyArmored)
+    expect(imported.fingerprint).toBe(pair.fingerprint)
+    expect(imported.userIds[0]).toContain('Import Me')
+    expect(imported.publicKeyArmored).toContain('BEGIN PGP PUBLIC KEY BLOCK')
+  })
+
+  it('rejects non-public armored text on import', async () => {
+    await expect(importPublicKey('not a key')).rejects.toThrow(/armored PGP public key/i)
+  })
+
+  it('encrypts to a public key and decrypts with the matching private key', async () => {
+    const pair = await generateKeyPair({
+      name: 'Cipher User',
+      email: 'cipher@example.com',
+      passphrase: 'unlock-me'
+    })
+
+    const plaintext = 'Meet at the oak tree at dusk.'
+    const ciphertext = await encryptText(plaintext, pair.publicKeyArmored)
+
+    expect(ciphertext).toContain('BEGIN PGP MESSAGE')
+    expect(ciphertext).not.toContain(plaintext)
+
+    const decrypted = await decryptText(ciphertext, pair.privateKeyArmored, 'unlock-me')
+    expect(decrypted).toBe(plaintext)
+  })
+
+  it('decrypts without a passphrase when the private key is unlocked', async () => {
+    const pair = await generateKeyPair({
+      name: 'No Pass',
+      email: 'nopass@example.com'
+    })
+
+    const ciphertext = await encryptText('plain note', pair.publicKeyArmored)
+    const decrypted = await decryptText(ciphertext, pair.privateKeyArmored)
+    expect(decrypted).toBe('plain note')
+  })
+
+  it('fails decryption with the wrong passphrase', async () => {
+    const pair = await generateKeyPair({
+      name: 'Locked User',
+      email: 'locked@example.com',
+      passphrase: 'right-pass'
+    })
+
+    const ciphertext = await encryptText('secret', pair.publicKeyArmored)
+    await expect(
+      decryptText(ciphertext, pair.privateKeyArmored, 'wrong-pass')
+    ).rejects.toThrow()
+  })
+
+  it('requires name and valid email when generating keys', async () => {
+    await expect(
+      generateKeyPair({ name: '', email: 'a@b.com' })
+    ).rejects.toThrow(/name/i)
+
+    await expect(
+      generateKeyPair({ name: 'A', email: 'nope' })
+    ).rejects.toThrow(/email/i)
+  })
+})
