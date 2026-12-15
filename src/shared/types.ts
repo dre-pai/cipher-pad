@@ -31,7 +31,7 @@ export interface StoredKeyRecord {
 
 export interface EncryptInput {
   plaintext: string
-  recipientFingerprint: string
+  recipientFingerprints: readonly string[]
 }
 
 export interface DecryptInput {

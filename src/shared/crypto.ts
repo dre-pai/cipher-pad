@@ -69,18 +69,29 @@ export async function importPublicKey(armoredText: string): Promise<ImportedPubl
 
 export async function encryptText(
   plaintext: string,
-  publicKeyArmored: string
+  publicKeysArmored: string | readonly string[]
 ): Promise<string> {
   if (!plaintext) {
     throw new Error('Plaintext is empty')
   }
 
-  const publicKey = await openpgp.readKey({ armoredKey: publicKeyArmored })
+  const armoredKeys = typeof publicKeysArmored === 'string' ? [publicKeysArmored] : publicKeysArmored
+  if (armoredKeys.length === 0) {
+    throw new Error('At least one public key is required')
+  }
+
+  const publicKeys = await Promise.all(
+    armoredKeys.map((armoredKey) => openpgp.readKey({ armoredKey }))
+  )
   const encrypted = await openpgp.encrypt({
     message: await openpgp.createMessage({ text: plaintext }),
-    encryptionKeys: publicKey,
+    encryptionKeys: publicKeys,
     format: 'armored'
   })
+
+  if (typeof encrypted !== 'string') {
+    throw new Error('Encrypted payload was not text')
+  }
 
   return encrypted
 }

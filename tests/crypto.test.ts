@@ -65,6 +65,28 @@ describe('crypto layer', () => {
     expect(decrypted).toBe(plaintext)
   })
 
+  it('encrypts one message for multiple recipients', async () => {
+    const alice = await generateKeyPair({
+      name: 'Alice',
+      email: 'alice@example.com',
+      passphrase: 'alice-pass'
+    })
+    const bob = await generateKeyPair({
+      name: 'Bob',
+      email: 'bob@example.com'
+    })
+
+    const plaintext = 'Shared with both.'
+    const ciphertext = await encryptText(plaintext, [
+      alice.publicKeyArmored,
+      bob.publicKeyArmored
+    ])
+
+    expect(ciphertext).toContain('BEGIN PGP MESSAGE')
+    expect(await decryptText(ciphertext, alice.privateKeyArmored, 'alice-pass')).toBe(plaintext)
+    expect(await decryptText(ciphertext, bob.privateKeyArmored)).toBe(plaintext)
+  })
+
   it('decrypts without a passphrase when the private key is unlocked', async () => {
     const pair = await generateKeyPair({
       name: 'No Pass',

@@ -21,6 +21,9 @@ import {
   listStoredKeys,
   upsertKey
 } from './keyStore'
+import { installElectronAesKwWorkaround } from './webCryptoWorkaround'
+
+installElectronAesKwWorkaround()
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -70,15 +73,21 @@ function registerIpc(): void {
   ipcMain.handle(
     'keys:generate',
     async (_event, input: GenerateKeyInput): Promise<StoredKeyRecord> => {
-      const generated = await generateKeyPair(input)
-      const record = toStoredRecord({
-        fingerprint: generated.fingerprint,
-        userIds: [generated.userId],
-        createdAt: generated.createdAt,
-        publicKeyArmored: generated.publicKeyArmored,
-        privateKeyArmored: generated.privateKeyArmored
-      })
-      return upsertKey(record)
+      try {
+        const generated = await generateKeyPair(input)
+        const record = toStoredRecord({
+          fingerprint: generated.fingerprint,
+          userIds: [generated.userId],
+          createdAt: generated.createdAt,
+          publicKeyArmored: generated.publicKeyArmored,
+          privateKeyArmored: generated.privateKeyArmored
+        })
+        return upsertKey(record)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Key generation failed'
+        safeLog.error('Key generation failed', message)
+        throw error
+      }
     }
   )
 
@@ -136,11 +145,19 @@ function registerIpc(): void {
     'crypto:encrypt',
     async (_event, input: EncryptInput): Promise<CryptoOutcome> => {
       try {
-        const recipient = await getKeyByFingerprint(input.recipientFingerprint)
-        if (!recipient) {
-          return { ok: false, error: 'Recipient public key not found' }
+        const fingerprints = [...new Set(input.recipientFingerprints)]
+        if (fingerprints.length === 0) {
+          return { ok: false, error: 'Select at least one recipient' }
         }
-        const data = await encryptText(input.plaintext, recipient.publicKeyArmored)
+        const publicKeys: string[] = []
+        for (const fingerprint of fingerprints) {
+          const recipient = await getKeyByFingerprint(fingerprint)
+          if (!recipient) {
+            return { ok: false, error: 'Recipient public key not found' }
+          }
+          publicKeys.push(recipient.publicKeyArmored)
+        }
+        const data = await encryptText(input.plaintext, publicKeys)
         return { ok: true, data }
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Encryption failed'
