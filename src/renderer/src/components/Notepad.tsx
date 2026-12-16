@@ -161,8 +161,6 @@ export default function Notepad({
         value={text}
         autoFocus={text.trim().length === 0}
         onChange={(event) => setText(event.target.value)}
-        placeholder="Write a note…"
-        spellCheck={false}
         aria-label="Note"
       />
 

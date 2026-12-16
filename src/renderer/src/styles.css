@@ -331,9 +331,11 @@ label {
 }
 
 .badge {
-  display: inline-block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 0.7rem;
-  padding: 0.15rem 0.4rem;
+  padding: 0.15rem 0.75rem;
   border-radius: 999px;
   border: 1px solid var(--border);
   color: var(--muted);
