@@ -74,21 +74,26 @@ export default function App(): React.JSX.Element {
     }
   }
 
-  async function handleImportText(armoredText: string): Promise<void> {
+  async function selectImportedKey(record: StoredKeyRecord): Promise<void> {
+    await refreshKeys()
+    setRecipientFingerprints((current) =>
+      current.includes(record.fingerprint) ? current : [...current, record.fingerprint]
+    )
+  }
+
+  async function handleImportPublicText(armoredText: string): Promise<void> {
     setBusy(true)
     setBanner(null)
     try {
       const record = await desktopApi().importPublicKey(armoredText)
-      await refreshKeys()
-      setRecipientFingerprints((current) =>
-        current.includes(record.fingerprint) ? current : [...current, record.fingerprint]
-      )
+      await selectImportedKey(record)
+      setBanner('Public key imported')
     } finally {
       setBusy(false)
     }
   }
 
-  async function handleImportFile(): Promise<void> {
+  async function handleImportPublicFile(): Promise<void> {
     setBusy(true)
     setBanner(null)
     try {
@@ -96,10 +101,38 @@ export default function App(): React.JSX.Element {
       if (!record) {
         return
       }
-      await refreshKeys()
-      setRecipientFingerprints((current) =>
-        current.includes(record.fingerprint) ? current : [...current, record.fingerprint]
-      )
+      await selectImportedKey(record)
+      setBanner('Public key imported')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleImportPrivateText(
+    armoredText: string,
+    passphrase?: string
+  ): Promise<void> {
+    setBusy(true)
+    setBanner(null)
+    try {
+      const record = await desktopApi().importPrivateKey({ armoredText, passphrase })
+      await selectImportedKey(record)
+      setBanner('Private key imported — ready to decrypt')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleImportPrivateFile(passphrase?: string): Promise<void> {
+    setBusy(true)
+    setBanner(null)
+    try {
+      const record = await desktopApi().importPrivateKeyFromFile(passphrase)
+      if (!record) {
+        return
+      }
+      await selectImportedKey(record)
+      setBanner('Private key imported — ready to decrypt')
     } finally {
       setBusy(false)
     }
@@ -186,8 +219,10 @@ export default function App(): React.JSX.Element {
               <div className="sheet">
                 <ImportKeyForm
                   busy={busy}
-                  onImportText={handleImportText}
-                  onImportFile={handleImportFile}
+                  onImportPublicText={handleImportPublicText}
+                  onImportPublicFile={handleImportPublicFile}
+                  onImportPrivateText={handleImportPrivateText}
+                  onImportPrivateFile={handleImportPrivateFile}
                 />
               </div>
             ) : null}
