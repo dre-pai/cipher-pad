@@ -5,6 +5,7 @@ import {
   decryptText,
   encryptText,
   generateKeyPair,
+  importPrivateKey,
   importPublicKey
 } from '../shared/crypto'
 import { safeLog } from '../shared/logger'
@@ -13,6 +14,7 @@ import type {
   DecryptInput,
   EncryptInput,
   GenerateKeyInput,
+  ImportPrivateKeyInput,
   StoredKeyRecord
 } from '../shared/types'
 import {
@@ -136,6 +138,67 @@ function registerIpc(): void {
     })
     return upsertKey(record)
   })
+
+  ipcMain.handle(
+    'keys:importPrivate',
+    async (_event, input: ImportPrivateKeyInput): Promise<StoredKeyRecord> => {
+      try {
+        const imported = await importPrivateKey(input.armoredText, input.passphrase)
+        const record = toStoredRecord({
+          fingerprint: imported.fingerprint,
+          userIds: imported.userIds,
+          createdAt: imported.createdAt,
+          publicKeyArmored: imported.publicKeyArmored,
+          privateKeyArmored: imported.privateKeyArmored
+        })
+        return upsertKey(record)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Private key import failed'
+        safeLog.error('Private key import failed', message)
+        throw error
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'keys:importPrivateFile',
+    async (_event, passphrase?: string): Promise<StoredKeyRecord | null> => {
+      const result = await dialog.showOpenDialog({
+        title: 'Import private key',
+        properties: ['openFile'],
+        filters: [
+          { name: 'PGP / text', extensions: ['asc', 'pgp', 'txt'] },
+          { name: 'All files', extensions: ['*'] }
+        ]
+      })
+
+      if (result.canceled || result.filePaths.length === 0) {
+        return null
+      }
+
+      const filePath = result.filePaths[0]
+      if (!filePath) {
+        return null
+      }
+
+      try {
+        const armoredText = await readFile(filePath, 'utf8')
+        const imported = await importPrivateKey(armoredText, passphrase)
+        const record = toStoredRecord({
+          fingerprint: imported.fingerprint,
+          userIds: imported.userIds,
+          createdAt: imported.createdAt,
+          publicKeyArmored: imported.publicKeyArmored,
+          privateKeyArmored: imported.privateKeyArmored
+        })
+        return upsertKey(record)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Private key import failed'
+        safeLog.error('Private key file import failed', message)
+        throw error
+      }
+    }
+  )
 
   ipcMain.handle('keys:delete', async (_event, fingerprint: string): Promise<void> => {
     await deleteStoredKey(fingerprint)

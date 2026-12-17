@@ -5,12 +5,21 @@ Cross-platform desktop notepad with local PGP encryption. Built with Electron, T
 ## Features
 
 - Generate ECC PGP key pairs (name, email, optional passphrase)
-- Import public keys from armored text or a file
+- Import public or private keys from armored text or a file
 - List and delete keys stored on this machine
 - Encrypt notepad text to a selected public key
 - Decrypt ciphertext with a local private key (passphrase prompted when needed)
 
-Private keys are stored under the Electron `userData` directory. When you set a passphrase at generation time, OpenPGP keeps the private key encrypted at rest. Secrets are never written to logs.
+Private keys are stored under the Electron `userData` directory. When a secret is passphrase-protected (generated here or imported), CipherPad keeps that armor encrypted at rest. Secrets are never written to logs.
+
+### Importing keys from Kleopatra / GnuPG
+
+Best export for CipherPad:
+
+1. **Preferred:** export the **full secret key pair** (primary + all subkeys) as ASCII-armored `.asc`, plus the matching public key if you want a separate public-only copy.
+2. **Minimum for decrypt:** export the **encrypt secret subkey** (Kleopatra’s “Encrypt” secret subkey option is fine) **and** import the matching **public** key so you can encrypt to that identity.
+
+CipherPad accepts both full secret pairs and encrypt-subkey-only secret exports (stub primary + encrypt subkey). Use ASCII armor (`.asc`), not binary `.gpg`, when pasting or importing from a file.
 
 ## Requirements
 
@@ -34,7 +43,7 @@ This starts the Vite renderer and opens the Electron window.
 
 ## Run tests
 
-Unit tests cover the shared crypto layer (generate, import, encrypt, decrypt):
+Unit tests cover the shared crypto layer (generate, public/private import, encrypt, decrypt):
 
 ```bash
 npm test

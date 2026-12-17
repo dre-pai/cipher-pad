@@ -2,6 +2,7 @@ import * as openpgp from 'openpgp'
 import type {
   GenerateKeyInput,
   GeneratedKeyPair,
+  ImportedPrivateKey,
   ImportedPublicKey
 } from './types'
 
@@ -50,9 +51,20 @@ export async function generateKeyPair(input: GenerateKeyInput): Promise<Generate
   }
 }
 
+function looksLikePublicKeyArmor(armoredText: string): boolean {
+  return armoredText.includes('BEGIN PGP PUBLIC KEY BLOCK')
+}
+
+function looksLikePrivateKeyArmor(armoredText: string): boolean {
+  return (
+    armoredText.includes('BEGIN PGP PRIVATE KEY BLOCK') ||
+    armoredText.includes('BEGIN PGP SECRET KEY BLOCK')
+  )
+}
+
 export async function importPublicKey(armoredText: string): Promise<ImportedPublicKey> {
   const trimmed = armoredText.trim()
-  if (!trimmed.includes('BEGIN PGP PUBLIC KEY BLOCK')) {
+  if (!looksLikePublicKeyArmor(trimmed)) {
     throw new Error('Expected an armored PGP public key')
   }
 
@@ -64,6 +76,48 @@ export async function importPublicKey(armoredText: string): Promise<ImportedPubl
     fingerprint: fingerprintOf(key),
     userIds: userIds.length > 0 ? userIds : ['(no user id)'],
     createdAt: createdAtOf(key)
+  }
+}
+
+/**
+ * Import an armored secret/private key.
+ * Passphrase-protected keys stay encrypted at rest (original armor is stored).
+ * Supports full secret key pairs and encrypt-subkey-only exports (stub primary).
+ */
+export async function importPrivateKey(
+  armoredText: string,
+  passphrase?: string
+): Promise<ImportedPrivateKey> {
+  const trimmed = armoredText.trim()
+  if (!looksLikePrivateKeyArmor(trimmed)) {
+    throw new Error('Expected an armored PGP private key')
+  }
+
+  const privateKey = await openpgp.readPrivateKey({ armoredKey: trimmed })
+  const locked = !privateKey.isDecrypted()
+
+  if (locked && passphrase) {
+    try {
+      await openpgp.decryptKey({
+        privateKey,
+        passphrase
+      })
+    } catch {
+      throw new Error('Incorrect passphrase for private key')
+    }
+  }
+
+  const publicKey = privateKey.toPublic()
+  const userIds = publicKey.getUserIDs()
+
+  return {
+    // Keep the original armor so passphrase-protected secrets remain encrypted at rest.
+    privateKeyArmored: trimmed,
+    publicKeyArmored: publicKey.armor(),
+    fingerprint: fingerprintOf(publicKey),
+    userIds: userIds.length > 0 ? userIds : ['(no user id)'],
+    createdAt: createdAtOf(publicKey),
+    isLocked: locked
   }
 }
 
