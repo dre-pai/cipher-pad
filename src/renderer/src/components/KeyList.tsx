@@ -14,7 +14,7 @@ function shortFingerprint(fingerprint: string): string {
 
 export default function KeyList({ keys, onDelete }: KeyListProps): React.JSX.Element {
   if (keys.length === 0) {
-    return <p className="status">No keys yet. Generate a pair or import a public key.</p>
+    return <p className="status">No keys yet. Generate a pair or import a key.</p>
   }
 
   return (

@@ -11,10 +11,10 @@ import type {
 const api: CipherPadApi = {
   generateKey: (input: GenerateKeyInput): Promise<StoredKeyRecord> =>
     ipcRenderer.invoke('keys:generate', input),
-  importPublicKey: (armoredText: string): Promise<StoredKeyRecord> =>
-    ipcRenderer.invoke('keys:importPublic', armoredText),
-  importPublicKeyFromFile: (): Promise<StoredKeyRecord | null> =>
-    ipcRenderer.invoke('keys:importPublicFile'),
+  importKey: (armoredText: string): Promise<StoredKeyRecord> =>
+    ipcRenderer.invoke('keys:import', armoredText),
+  importKeyFromFile: (): Promise<StoredKeyRecord | null> =>
+    ipcRenderer.invoke('keys:importFile'),
   listKeys: (): Promise<StoredKeyRecord[]> => ipcRenderer.invoke('keys:list'),
   deleteKey: (fingerprint: string): Promise<void> =>
     ipcRenderer.invoke('keys:delete', fingerprint),

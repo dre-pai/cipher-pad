@@ -5,7 +5,7 @@ Cross-platform desktop notepad with local PGP encryption. Built with Electron, T
 ## Features
 
 - Generate ECC PGP key pairs (name, email, optional passphrase)
-- Import public keys from armored text or a file
+- Import a public key, a private key, or both from armored text or files
 - List and delete keys stored on this machine
 - Encrypt notepad text to a selected public key
 - Decrypt ciphertext with a local private key (passphrase prompted when needed)

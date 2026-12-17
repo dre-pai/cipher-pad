@@ -74,32 +74,34 @@ export default function App(): React.JSX.Element {
     }
   }
 
-  async function handleImportText(armoredText: string): Promise<void> {
+  async function handleImportText(armoredText: string): Promise<StoredKeyRecord> {
     setBusy(true)
     setBanner(null)
     try {
-      const record = await desktopApi().importPublicKey(armoredText)
+      const record = await desktopApi().importKey(armoredText)
       await refreshKeys()
       setRecipientFingerprints((current) =>
         current.includes(record.fingerprint) ? current : [...current, record.fingerprint]
       )
+      return record
     } finally {
       setBusy(false)
     }
   }
 
-  async function handleImportFile(): Promise<void> {
+  async function handleImportFile(): Promise<StoredKeyRecord | null> {
     setBusy(true)
     setBanner(null)
     try {
-      const record = await desktopApi().importPublicKeyFromFile()
+      const record = await desktopApi().importKeyFromFile()
       if (!record) {
-        return
+        return null
       }
       await refreshKeys()
       setRecipientFingerprints((current) =>
         current.includes(record.fingerprint) ? current : [...current, record.fingerprint]
       )
+      return record
     } finally {
       setBusy(false)
     }

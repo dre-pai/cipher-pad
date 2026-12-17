@@ -5,7 +5,7 @@ import {
   decryptText,
   encryptText,
   generateKeyPair,
-  importPublicKey
+  importKeyMaterial
 } from '../shared/crypto'
 import { safeLog } from '../shared/logger'
 import type {
@@ -65,6 +65,19 @@ function toStoredRecord(input: {
   }
 }
 
+async function storeImportedKey(armoredText: string): Promise<StoredKeyRecord> {
+  const imported = await importKeyMaterial(armoredText)
+  return upsertKey(
+    toStoredRecord({
+      fingerprint: imported.fingerprint,
+      userIds: imported.userIds,
+      createdAt: imported.createdAt,
+      publicKeyArmored: imported.publicKeyArmored,
+      privateKeyArmored: imported.privateKeyArmored
+    })
+  )
+}
+
 function registerIpc(): void {
   ipcMain.handle('keys:list', async (): Promise<StoredKeyRecord[]> => {
     return listStoredKeys()
@@ -91,27 +104,16 @@ function registerIpc(): void {
     }
   )
 
-  ipcMain.handle(
-    'keys:importPublic',
-    async (_event, armoredText: string): Promise<StoredKeyRecord> => {
-      const imported = await importPublicKey(armoredText)
-      const record = toStoredRecord({
-        fingerprint: imported.fingerprint,
-        userIds: imported.userIds,
-        createdAt: imported.createdAt,
-        publicKeyArmored: imported.publicKeyArmored,
-        privateKeyArmored: null
-      })
-      return upsertKey(record)
-    }
-  )
+  ipcMain.handle('keys:import', async (_event, armoredText: string): Promise<StoredKeyRecord> => {
+    return storeImportedKey(armoredText)
+  })
 
-  ipcMain.handle('keys:importPublicFile', async (): Promise<StoredKeyRecord | null> => {
+  ipcMain.handle('keys:importFile', async (): Promise<StoredKeyRecord | null> => {
     const result = await dialog.showOpenDialog({
-      title: 'Import public key',
-      properties: ['openFile'],
+      title: 'Import key',
+      properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: 'PGP / text', extensions: ['asc', 'pgp', 'txt'] },
+        { name: 'PGP / text', extensions: ['asc', 'pgp', 'txt', 'gpg'] },
         { name: 'All files', extensions: ['*'] }
       ]
     })
@@ -120,21 +122,12 @@ function registerIpc(): void {
       return null
     }
 
-    const filePath = result.filePaths[0]
-    if (!filePath) {
-      return null
+    const parts: string[] = []
+    for (const filePath of result.filePaths) {
+      parts.push(await readFile(filePath, 'utf8'))
     }
 
-    const armoredText = await readFile(filePath, 'utf8')
-    const imported = await importPublicKey(armoredText)
-    const record = toStoredRecord({
-      fingerprint: imported.fingerprint,
-      userIds: imported.userIds,
-      createdAt: imported.createdAt,
-      publicKeyArmored: imported.publicKeyArmored,
-      privateKeyArmored: null
-    })
-    return upsertKey(record)
+    return storeImportedKey(parts.join('\n'))
   })
 
   ipcMain.handle('keys:delete', async (_event, fingerprint: string): Promise<void> => {

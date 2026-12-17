@@ -19,6 +19,14 @@ export interface ImportedPublicKey {
   createdAt: string
 }
 
+export interface ImportedKeyMaterial {
+  publicKeyArmored: string
+  privateKeyArmored: string | null
+  fingerprint: string
+  userIds: string[]
+  createdAt: string
+}
+
 export interface StoredKeyRecord {
   id: string
   fingerprint: string
@@ -54,8 +62,8 @@ export type CryptoOutcome = CryptoResult | CryptoError
 
 export interface CipherPadApi {
   generateKey: (input: GenerateKeyInput) => Promise<StoredKeyRecord>
-  importPublicKey: (armoredText: string) => Promise<StoredKeyRecord>
-  importPublicKeyFromFile: () => Promise<StoredKeyRecord | null>
+  importKey: (armoredText: string) => Promise<StoredKeyRecord>
+  importKeyFromFile: () => Promise<StoredKeyRecord | null>
   listKeys: () => Promise<StoredKeyRecord[]>
   deleteKey: (fingerprint: string) => Promise<void>
   encrypt: (input: EncryptInput) => Promise<CryptoOutcome>

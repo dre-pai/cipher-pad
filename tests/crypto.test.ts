@@ -3,6 +3,7 @@ import {
   decryptText,
   encryptText,
   generateKeyPair,
+  importKeyMaterial,
   importPublicKey,
   isPrivateKeyLocked
 } from '../src/shared/crypto'
@@ -46,6 +47,98 @@ describe('crypto layer', () => {
 
   it('rejects non-public armored text on import', async () => {
     await expect(importPublicKey('not a key')).rejects.toThrow(/armored PGP public key/i)
+  })
+
+  it('imports a private key and derives the matching public key', async () => {
+    const pair = await generateKeyPair({
+      name: 'Private Import',
+      email: 'private@example.com',
+      passphrase: 'keep-locked'
+    })
+
+    const imported = await importKeyMaterial(pair.privateKeyArmored)
+    expect(imported.fingerprint).toBe(pair.fingerprint)
+    expect(imported.userIds[0]).toContain('Private Import')
+    expect(imported.publicKeyArmored).toContain('BEGIN PGP PUBLIC KEY BLOCK')
+    expect(imported.privateKeyArmored).toContain('BEGIN PGP PRIVATE KEY BLOCK')
+    expect(await isPrivateKeyLocked(imported.privateKeyArmored ?? '')).toBe(true)
+
+    const ciphertext = await encryptText('from the private import', imported.publicKeyArmored)
+    const privateKey = imported.privateKeyArmored
+    if (!privateKey) {
+      throw new Error('expected a private key')
+    }
+    expect(await decryptText(ciphertext, privateKey, 'keep-locked')).toBe('from the private import')
+  })
+
+  it('imports a matching public and private key together', async () => {
+    const pair = await generateKeyPair({
+      name: 'Both Keys',
+      email: 'both@example.com'
+    })
+
+    const imported = await importKeyMaterial(
+      `${pair.publicKeyArmored}\n${pair.privateKeyArmored}`
+    )
+    expect(imported.fingerprint).toBe(pair.fingerprint)
+    expect(imported.privateKeyArmored).toContain('BEGIN PGP PRIVATE KEY BLOCK')
+
+    const ciphertext = await encryptText('both sides', imported.publicKeyArmored)
+    const privateKey = imported.privateKeyArmored
+    if (!privateKey) {
+      throw new Error('expected a private key')
+    }
+    expect(await decryptText(ciphertext, privateKey)).toBe('both sides')
+  })
+
+  it('accepts a secret-key armor header as a private key', async () => {
+    const pair = await generateKeyPair({
+      name: 'Secret Header',
+      email: 'secret@example.com',
+      passphrase: 'header-pass'
+    })
+    const secretArmor = pair.privateKeyArmored.replaceAll(
+      'PGP PRIVATE KEY BLOCK',
+      'PGP SECRET KEY BLOCK'
+    )
+
+    const imported = await importKeyMaterial(secretArmor)
+    expect(imported.fingerprint).toBe(pair.fingerprint)
+    expect(imported.privateKeyArmored).toContain('BEGIN PGP PRIVATE KEY BLOCK')
+  })
+
+  it('rejects a public key that does not match the private key', async () => {
+    const alice = await generateKeyPair({
+      name: 'Alice',
+      email: 'alice-mismatch@example.com'
+    })
+    const bob = await generateKeyPair({
+      name: 'Bob',
+      email: 'bob-mismatch@example.com'
+    })
+
+    await expect(
+      importKeyMaterial(`${alice.publicKeyArmored}\n${bob.privateKeyArmored}`)
+    ).rejects.toThrow(/same key pair/i)
+  })
+
+  it('rejects more than one key of the same kind', async () => {
+    const alice = await generateKeyPair({
+      name: 'Alice',
+      email: 'alice-two@example.com'
+    })
+    const bob = await generateKeyPair({
+      name: 'Bob',
+      email: 'bob-two@example.com'
+    })
+
+    await expect(
+      importKeyMaterial(`${alice.publicKeyArmored}\n${bob.publicKeyArmored}`)
+    ).rejects.toThrow(/one public key and one private key/i)
+  })
+
+  it('rejects text that contains no key', async () => {
+    await expect(importKeyMaterial('not a key')).rejects.toThrow(/armored PGP public or private key/i)
   })
 
   it('encrypts to a public key and decrypts with the matching private key', async () => {

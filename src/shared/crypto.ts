@@ -2,6 +2,7 @@ import * as openpgp from 'openpgp'
 import type {
   GenerateKeyInput,
   GeneratedKeyPair,
+  ImportedKeyMaterial,
   ImportedPublicKey
 } from './types'
 
@@ -50,20 +51,76 @@ export async function generateKeyPair(input: GenerateKeyInput): Promise<Generate
   }
 }
 
+function armoredBlocks(text: string, label: string): string[] {
+  const pattern = new RegExp(
+    `-----BEGIN PGP ${label} BLOCK-----[\\s\\S]*?-----END PGP ${label} BLOCK-----`,
+    'g'
+  )
+  return [...text.matchAll(pattern)].map((match) => match[0])
+}
+
+function privateKeyBlocks(text: string): string[] {
+  const secretBlocks = armoredBlocks(text, 'SECRET KEY').map((block) =>
+    block.replaceAll('PGP SECRET KEY BLOCK', 'PGP PRIVATE KEY BLOCK')
+  )
+  return [...armoredBlocks(text, 'PRIVATE KEY'), ...secretBlocks]
+}
+
+export async function importKeyMaterial(armoredText: string): Promise<ImportedKeyMaterial> {
+  const trimmed = armoredText.trim()
+  const publicBlocks = armoredBlocks(trimmed, 'PUBLIC KEY')
+  const privateBlocks = privateKeyBlocks(trimmed)
+
+  if (publicBlocks.length === 0 && privateBlocks.length === 0) {
+    throw new Error('Expected an armored PGP public or private key')
+  }
+  if (publicBlocks.length > 1 || privateBlocks.length > 1) {
+    throw new Error('Import one public key and one private key at a time')
+  }
+
+  const privateBlock = privateBlocks[0]
+  const privateKey = privateBlock
+    ? await openpgp.readPrivateKey({ armoredKey: privateBlock })
+    : null
+  const publicFromPrivate = privateKey ? privateKey.toPublic() : null
+  const publicBlock = publicBlocks[0]
+  const providedPublic = publicBlock ? await openpgp.readKey({ armoredKey: publicBlock }) : null
+  const publicKey = providedPublic ?? publicFromPrivate
+
+  if (!publicKey) {
+    throw new Error('Expected an armored PGP public or private key')
+  }
+  if (
+    providedPublic &&
+    publicFromPrivate &&
+    fingerprintOf(providedPublic) !== fingerprintOf(publicFromPrivate)
+  ) {
+    throw new Error('Public and private keys do not belong to the same key pair')
+  }
+
+  const userIds = publicKey.getUserIDs()
+
+  return {
+    publicKeyArmored: publicKey.armor(),
+    privateKeyArmored: privateBlock ?? null,
+    fingerprint: fingerprintOf(publicKey),
+    userIds: userIds.length > 0 ? userIds : ['(no user id)'],
+    createdAt: createdAtOf(publicKey)
+  }
+}
+
 export async function importPublicKey(armoredText: string): Promise<ImportedPublicKey> {
   const trimmed = armoredText.trim()
-  if (!trimmed.includes('BEGIN PGP PUBLIC KEY BLOCK')) {
+  if (!trimmed.includes('BEGIN PGP PUBLIC KEY BLOCK') || privateKeyBlocks(trimmed).length > 0) {
     throw new Error('Expected an armored PGP public key')
   }
 
-  const key = await openpgp.readKey({ armoredKey: trimmed })
-  const userIds = key.getUserIDs()
-
+  const imported = await importKeyMaterial(trimmed)
   return {
-    publicKeyArmored: key.armor(),
-    fingerprint: fingerprintOf(key),
-    userIds: userIds.length > 0 ? userIds : ['(no user id)'],
-    createdAt: createdAtOf(key)
+    publicKeyArmored: imported.publicKeyArmored,
+    fingerprint: imported.fingerprint,
+    userIds: imported.userIds,
+    createdAt: imported.createdAt
   }
 }
 
